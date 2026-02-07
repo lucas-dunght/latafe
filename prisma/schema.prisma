@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// AUTH & USER
+// ============================================================
+
+model User {
+  id         String   @id @default(cuid())
+  email      String   @unique
+  password   String
+  name       String
+  role       UserRole @default(EMPLOYEE)
+  employeeId String?  @unique
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+enum UserRole {
+  BOSS
+  EMPLOYEE
+}
+
+// ============================================================
+// MODULE 1: EMPLOYEE MANAGEMENT
+// ============================================================
+
+model Employee {
+  id            String         @id @default(cuid())
+  employeeCode  String         @unique
+  name          String
+  phone         String
+  email         String?
+  type          EmployeeType   @default(PART_TIME)
+  status        EmployeeStatus @default(PROBATION)
+  salaryRate    Int
+  salaryRatio   Float          @default(1.0)
+  mealAllowance Boolean        @default(false)
+  joinDate      DateTime
+  zaloId        String?
+  avatarUrl     String?
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  user                  User?
+  scheduleRegistrations ScheduleRegistration[]
+  scheduleAssignments   ScheduleAssignment[]
+  attendanceRecords     AttendanceRecord[]
+  penalties             Penalty[]
+  payrolls              Payroll[]
+  payrollAdjustments    PayrollAdjustment[]
+  exemplaryPoints       ExemplaryPoint[]
+  notifications         Notification[]
+}
+
+enum EmployeeType {
+  PART_TIME
+  FULL_TIME
+  MANAGER
+}
+
+enum EmployeeStatus {
+  PROBATION
+  OFFICIAL
+  INACTIVE
+}
+
+// ============================================================
+// MODULE 2: SCHEDULE REGISTRATION
+// ============================================================
+
+model ScheduleRegistration {
+  id          String      @id @default(cuid())
+  employeeId  String
+  employee    Employee    @relation(fields: [employeeId], references: [id])
+  weekStart   DateTime
+  dayOfWeek   DayOfWeek
+  shiftType   ShiftType
+  shifts      ShiftPeriod[]
+  submittedAt DateTime    @default(now())
+  isLocked    Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([employeeId, weekStart, dayOfWeek])
+}
+
+enum DayOfWeek {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+enum ShiftType {
+  OR
+  AND
+}
+
+enum ShiftPeriod {
+  MORNING
+  AFTERNOON
+  EVENING
+}
+
+// ============================================================
+// MODULE 3: WEEKLY SCHEDULE & ASSIGNMENTS
+// ============================================================
+
+model WeeklySchedule {
+  id          String         @id @default(cuid())
+  weekStart   DateTime       @unique
+  status      ScheduleStatus @default(DRAFT)
+  approvedBy  String?
+  approvedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  assignments ScheduleAssignment[]
+}
+
+enum ScheduleStatus {
+  DRAFT
+  APPROVED
+  LOCKED
+}
+
+model ScheduleAssignment {
+  id            String           @id @default(cuid())
+  scheduleId    String
+  schedule      WeeklySchedule   @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  employeeId    String
+  employee      Employee         @relation(fields: [employeeId], references: [id])
+  dayOfWeek     DayOfWeek
+  shift         ShiftPeriod
+  isPeakExtra   Boolean          @default(false)
+  peakStartTime String?
+  peakEndTime   String?
+  status        AssignmentStatus @default(ASSIGNED)
+  notes         String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([scheduleId, employeeId, dayOfWeek, shift])
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  SWAPPED
+  LEAVE
+}
+
+// ============================================================
+// MODULE 4: ATTENDANCE RECORDS
+// ============================================================
+
+model AttendanceRecord {
+  id            String           @id @default(cuid())
+  employeeId    String
+  employee      Employee         @relation(fields: [employeeId], references: [id])
+  date          DateTime
+  clockIn       String
+  clockOut      String
+  assignedShift ShiftPeriod
+  shiftStart    String
+  shiftEnd      String
+  actualHours   Float
+  isLate        Boolean          @default(false)
+  lateMinutes   Int              @default(0)
+  isEarlyBird   Boolean          @default(false)
+  status        AttendanceStatus @default(NORMAL)
+  importedAt    DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+
+  penalties Penalty[]
+
+  @@unique([employeeId, date, assignedShift])
+}
+
+enum AttendanceStatus {
+  NORMAL
+  LATE
+  ABSENT
+  LEAVE
+}
+
+// ============================================================
+// MODULE 5: PENALTIES & EXEMPLARY
+// ============================================================
+
+model Penalty {
+  id               String           @id @default(cuid())
+  employeeId       String
+  employee         Employee         @relation(fields: [employeeId], references: [id])
+  attendanceId     String?
+  attendance       AttendanceRecord? @relation(fields: [attendanceId], references: [id])
+  month            DateTime
+  lateCount        Int
+  lateMinutes      Int
+  penaltyAmount    Int
+  notificationSent Boolean          @default(false)
+  notificationType NotificationType
+  createdAt        DateTime         @default(now())
+}
+
+enum NotificationType {
+  REMINDER
+  WARNING
+  PENALTY
+}
+
+model PenaltyFund {
+  id               String   @id @default(cuid())
+  month            DateTime @unique
+  totalAmount      Int      @default(0)
+  topContributorId String?
+  isCelebrated     Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model ExemplaryPoint {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  date       DateTime
+  points     Int      @default(1)
+  reason     String   @default("Early arrival before 06:55")
+  createdAt  DateTime @default(now())
+
+  @@unique([employeeId, date])
+}
+
+// ============================================================
+// MODULE 6: PAYROLL
+// ============================================================
+
+model Payroll {
+  id               String        @id @default(cuid())
+  employeeId       String
+  employee         Employee      @relation(fields: [employeeId], references: [id])
+  month            DateTime
+  totalHours       Float         @default(0)
+  totalWorkingDays Int           @default(0)
+  holidayHours     Float         @default(0)
+  normalPay        Int           @default(0)
+  holidayPay       Int           @default(0)
+  mealAllowance    Int           @default(0)
+  totalPenalty     Int           @default(0)
+  totalBonus       Int           @default(0)
+  advancePaid      Int           @default(0)
+  grossPay         Int           @default(0)
+  netPay           Int           @default(0)
+  status           PayrollStatus @default(DRAFT)
+  confirmedBy      String?
+  confirmedAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  adjustments PayrollAdjustment[]
+
+  @@unique([employeeId, month])
+}
+
+enum PayrollStatus {
+  DRAFT
+  CONFIRMED
+  PAID
+}
+
+model PayrollAdjustment {
+  id          String         @id @default(cuid())
+  payrollId   String
+  payroll     Payroll        @relation(fields: [payrollId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee       @relation(fields: [employeeId], references: [id])
+  type        AdjustmentType
+  description String
+  amount      Int
+  createdBy   String
+  createdAt   DateTime       @default(now())
+}
+
+enum AdjustmentType {
+  PENALTY_OTHER
+  BONUS
+  ADVANCE
+}
+
+model Holiday {
+  id         String   @id @default(cuid())
+  date       DateTime @unique
+  name       String
+  multiplier Float    @default(2.0)
+  createdBy  String
+  createdAt  DateTime @default(now())
+}
+
+// ============================================================
+// MODULE 8: NOTIFICATIONS
+// ============================================================
+
+model Notification {
+  id         String             @id @default(cuid())
+  employeeId String
+  employee   Employee           @relation(fields: [employeeId], references: [id])
+  channel    NotificationChannel
+  type       String
+  title      String
+  message    String
+  sentAt     DateTime?
+  status     NotificationStatus @default(PENDING)
+  createdAt  DateTime           @default(now())
+}
+
+enum NotificationChannel {
+  ZALO
+  EMAIL
+  BOTH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// ============================================================
+// SYSTEM CONFIG
+// ============================================================
+
+model SystemConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}

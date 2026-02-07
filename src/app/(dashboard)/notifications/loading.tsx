@@ -1,0 +1,15 @@
+export default function Loading() {
+  return (
+    <div className="space-y-6 animate-pulse">
+      <div className="space-y-2">
+        <div className="h-8 w-48 bg-warm-200 rounded" />
+        <div className="h-4 w-72 bg-warm-100 rounded" />
+      </div>
+      <div className="space-y-3">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="rounded-2xl border border-warm-200 p-4 h-20 bg-warm-50" />
+        ))}
+      </div>
+    </div>
+  );
+}
